@@ -1,0 +1,7 @@
+{
+  "name": "issue-assistant",
+  "private": true,
+  "dependencies": {
+    "@opencode/cli": "2.6.4"
+  }
+}

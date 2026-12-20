@@ -1,0 +1,130 @@
+# mise: tool versions, tasks, hooks and background processes.
+# Docs: https://mise.jdx.dev
+
+[settings]
+experimental = true
+
+[tools]
+go = "1.24.13"
+node = "22.24.0"
+golangci-lint = "2.16.0"
+jactionlint = "2.7.2"
+shellcheck = "0.11.0"
+
+[hooks]
+postinstall = "mise run install"
+
+[tasks.install]
+description = "Install backend, frontend, contract and E2E dependencies"
+run = [
+  "cd frontend && npm ci",
+  "cd contract && npm ci",
+  "cd e2e && npm ci",
+  "cd backend && go mod download",
+  "cd backend && go mod download github.com/oapi-codegen/oapi-codegen/v2@v2.7.0",
+  "cd e2e && npx playwright install chromium",
+]
+
+[tasks.generate]
+description = "Generate OpenAPI, TypeScript SDK and Go server artifacts"
+run = "bash contract/scripts/generate.sh"
+
+[tasks."contract:check"]
+description = "Check all generated contract artifacts without changing the worktree"
+run = "node contract/scripts/contract-check.mjs"
+
+[tasks."lint:workflows"]
+description = "Check GitHub Actions workflows for correctness and security"
+run = "jactionlint"
+
+[tasks."lint:backend"]
+description = "Lint handwritten Go code with golangci-lint"
+run = "cd backend && golangci-lint run ./..."
+
+[tasks."lint:frontend"]
+description = "Lint TypeScript/React and handwritten E2E code with oxlint"
+run = '''
+cd frontend && npm run lint
+cd ..
+./frontend/node_modules/.bin/oxlint --deny-warnings -c frontend/.oxlintrc.json e2e contract/openapi-ts.config.ts contract/scripts/contract-check.mjs
+'''
+
+[tasks."format:check:backend"]
+description = "Check Go formatting with gofmt"
+run = '''
+cd backend
+files=$(gofmt -l .)
+if [ -n "$files" ]; then
+  echo "gofmt needed for:"
+  echo "$files"
+  exit 1
+fi
+'''
+
+[tasks."format:check:frontend"]
+description = "Check frontend and E2E formatting with Prettier"
+run = "cd frontend && npm run format:check"
+
+[tasks."format:check:contract"]
+description = "Check handwritten contract configuration with Prettier"
+run = "cd contract && ../frontend/node_modules/.bin/prettier --config ../frontend/.prettierrc.json --check openapi-ts.config.ts package.json tspconfig.yaml oapi-codegen.yaml scripts/contract-check.mjs"
+
+[tasks."format:check"]
+description = "Check formatting across the project"
+depends = ["format:check:backend", "format:check:frontend", "format:check:contract"]
+
+[tasks."format:fix:backend"]
+description = "Format Go code with gofmt"
+run = "cd backend && gofmt -w ."
+
+[tasks."format:fix:frontend"]
+description = "Format frontend and E2E code with Prettier"
+run = "cd frontend && npm run format"
+
+[tasks."format:fix:contract"]
+description = "Format handwritten contract configuration with Prettier"
+run = "cd contract && ../frontend/node_modules/.bin/prettier --config ../frontend/.prettierrc.json --write openapi-ts.config.ts package.json tspconfig.yaml oapi-codegen.yaml scripts/contract-check.mjs"
+
+[tasks."format:fix"]
+description = "Fix formatting across the project"
+depends = ["format:fix:backend", "format:fix:frontend", "format:fix:contract"]
+
+[tasks."test:backend"]
+description = "Run backend unit, integration and direct HTTP tests"
+run = "cd backend && go test ./..."
+
+[tasks."typecheck:e2e"]
+description = "Type-check the standalone E2E package"
+run = "cd e2e && npm run typecheck"
+
+[tasks."test:e2e"]
+description = "Run Chromium E2E against real Go, Vite and temporary SQLite"
+run = "cd e2e && npm test"
+
+[tasks."build:frontend"]
+description = "Type-check and build frontend for production"
+run = "cd frontend && npm run build"
+
+[tasks.check]
+description = "Check contract, lint, format, types, tests, build and E2E"
+run = [
+  { task = "contract:check" },
+  { tasks = ["pre-commit", "typecheck:e2e", "test:backend", "build:frontend"] },
+  { task = "test:e2e" },
+]
+
+[tasks.pre-commit]
+description = "Fast formatting and lint checks without generation or browsers"
+depends = ["format:check", "lint:backend", "lint:frontend", "lint:workflows"]
+
+[tasks."hooks:install"]
+description = "Install the git pre-commit hook"
+run = "mise generate git-pre-commit --write --task=pre-commit"
+
+[daemons.backend]
+run = "cd backend && go run ./cmd/server"
+port = 8080
+
+[daemons.frontend]
+run = "cd frontend && npm run dev"
+port = 5173

@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Only the title, Markdown and sibling numbers come from the model.
-case "$ISSUE_SKILL" in
-  to-spec) marker='<!-- opencode-draft:to-spec -->' ;;
-  to-tickets) marker='<!-- opencode-ticket-graph -->' ;;
-  *) exit 1 ;;
-esac
-jq -se --arg marker "$marker" 'any(.[]; .author == "github-actions[bot]" and
-  (.body | startswith($marker)))' discussion.jsonl >/dev/null
-
+# Keep repository, parent and gh flags outside model-controlled input.
+[[ "$ISSUE_SKILL" == to-spec || "$ISSUE_SKILL" == to-tickets ]]
 request=$(jq -ce -s '
   select(length == 1) | .[0] |
   select(.title | type == "string" and length <= 200 and test("\\S")) |

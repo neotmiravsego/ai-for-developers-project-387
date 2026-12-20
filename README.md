@@ -41,7 +41,7 @@ docker run --rm -p 127.0.0.1:8080:8080 calendar-calls:local
 
 [Workflow](.github/workflows/opencode.yml) реагирует только на создание комментария (`types: [created]`). Автор — пользователь с ролью `OWNER`, `MEMBER` или `COLLABORATOR` и правом записи. Команду начинайте с `/oc ` или `/opencode `. Редактирование старого комментария не вызывает модель. Запуски по одному номеру идут последовательно; лимит задания — 15 минут, вызова модели — 420 секунд.
 
-На чистом раннере `actions/setup-node` устанавливает Node 24, `npm ci` — OpenCode CLI 2.6.4 из [lock-файла](.github/opencode/package-lock.json). `opencode run --standalone --auto --archived --format json` вызывает `opencode/deepseek-v4.1-flash-free`. Используем проверенную в проекте версию CLI и бесплатную модель. В ответ попадает последний текстовый блок. Агент читает описание, предыдущие комментарии обсуждения, код и при наличии контекст строки diff. Оболочка, интерактивные вопросы и внешние каталоги, кроме `~/.agents/skills/*`, запрещены. Токены GitHub получает только код workflow.
+На чистом раннере `actions/setup-node` устанавливает Node 24, `npm ci` — OpenCode CLI 2.6.4 из [lock-файла](.github/opencode/package-lock.json). `opencode run --standalone --auto --archived --format json` вызывает `opencode/deepseek-v4.1-flash-free`. Используем проверенную в проекте версию CLI и бесплатную модель. В ответ попадает последний текстовый блок. Агент читает описание, предыдущие комментарии обсуждения, код и при наличии контекст строки diff. Интерактивные вопросы и внешние каталоги, кроме `~/.agents/skills/*`, запрещены. Агент получает `GH_TOKEN` из `GITHUB_TOKEN` только при публикации через скиллы по командам ниже.
 
 Скиллы берутся из [`.agents/skills/`](.agents/skills/) основной ветки, чтобы на раннере и локально использовать одну ревизию. Трекер — [Issues проекта 387](https://github.com/neotmiravsego/ai-for-developers-project-387/issues), правила — [docs/agents](docs/agents/), полная проверка — `mise run check`.
 
@@ -50,11 +50,15 @@ docker run --rm -p 127.0.0.1:8080:8080 calendar-calls:local
 | `/oc explain this issue` | Объяснение обращения в комментарии |
 | `/opencode Прочитай docs/agents/ и назови трекер и команду проверок` | Проверка контекста проекта |
 | `/oc to-spec Составь спецификацию по обсуждению` | Черновик спецификации или вопросы |
-| `/oc to-tickets Подготовь первый согласованный тикет` | Черновик одного тикета с зависимостями |
+| `/oc to-spec publish` | В исходном обращении: опубликовать согласованную спецификацию как дочернее issue |
+| `/oc to-tickets` | В обсуждении спецификации: предложить граф тикетов с зависимостями |
+| `/oc to-tickets publish` | В обсуждении спецификации: создать согласованные дочерние тикеты, сначала блокирующие |
 | `/oc Загрузи implement-spec и объясни порядок реализации` | Разбор плана реализации без запуска исполнителей |
 | `/oc publish 123456` | Владелец-администратор подтверждает публикацию одного проверенного черновика из этого же обсуждения |
 
-Для публикации замените `123456` числом после `#issuecomment-` в ссылке на ответ бота. Проверьте заголовок и текст: выберите готовый черновик, а не уточняющий вопрос. Workflow создаёт issue с меткой `ready-for-agent` через `GITHUB_TOKEN` и возвращает ссылку. Повтор команды для того же черновика находит существующую задачу. Ответы публикует `github-actions[bot]` в обсуждении или в ветке комментария к строке. Журнал доступен в [Actions → OpenCode](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/opencode.yml).
+Перед публикацией проверьте последнее предложение в обсуждении. Только владелец-администратор в открытом issue подтверждает его отдельной точной командой `/oc to-spec publish` или `/oc to-tickets publish`. На этом шаге из команд оболочки разрешены только просмотр текущего issue через `gh issue view` и [создание дочернего issue](.github/opencode/create-issue.sh) через `gh issue create` с меткой `ready-for-agent`. Зависимости задаются между тикетами одной спецификации. После проверки ссылок и зависимостей подтвердите итоговый объём комментарием в исходном обращении.
+
+Прежняя команда `/oc publish 123456` публикует один черновик по номеру после `#issuecomment-` в ссылке на ответ бота. Для графа тикетов используйте команды скиллов. Ответы публикует `github-actions[bot]` в обсуждении или в ветке комментария к строке. Журнал доступен в [Actions → OpenCode](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/opencode.yml).
 
 Проверка подключения: [команда и ответ](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/2#issuecomment-7891747091), [прогон](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/runs/50660390789), [проверка трекера и скиллов](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/2#issuecomment-7891773866).
 

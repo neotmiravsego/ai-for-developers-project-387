@@ -35,7 +35,28 @@ docker run --rm -p 127.0.0.1:8080:8080 calendar-calls:local
 - `hexlet-check` запускается при отправке веток и тегов. `release-please` готовит релиз при push в `main`.
 - [OpenCode](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/opencode.yml) отвечает на новый комментарий в issue, PR или к строке diff (`issue_comment`, `pull_request_review_comment`). Начните комментарий с `/oc explain this issue` или `/opencode объясни эту задачу`. Нужны права записи. Боты и PR из форков исключены.
 
-OpenCode CLI 2.6.4 использует DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free`, секрет `OPENCODE_API_KEY`). Модель получает вопрос, заголовок, описание и при наличии фрагмент diff, может читать исходники основной ветки. Ответ публикует `github-actions[bot]` через `GITHUB_TOKEN`. Режим анализа не использует `AGENT_GITHUB_TOKEN`, предназначенный для отправки веток и создания PR. Запуски по одному номеру выполняются последовательно; лимит задания 15 минут, вызова модели — 420 секунд.
+### OpenCode в обсуждениях
+
+В [настройках Actions](https://github.com/neotmiravsego/ai-for-developers-project-387/settings/secrets/actions) владелец добавляет `OPENCODE_API_KEY` для модели и `AGENT_GITHUB_TOKEN` для веток и PR. Для второго нужен краткосрочный fine-grained token только для проекта 387 с правами записи Contents и Pull requests, без Actions и Workflows.
+
+[Workflow](.github/workflows/opencode.yml) реагирует только на создание комментария (`types: [created]`). Автор — пользователь с ролью `OWNER`, `MEMBER` или `COLLABORATOR` и правом записи. Команду начинайте с `/oc ` или `/opencode `. Редактирование старого комментария не вызывает модель. Запуски по одному номеру идут последовательно; лимит задания — 15 минут, вызова модели — 420 секунд.
+
+На чистом раннере `actions/setup-node` устанавливает Node 24, `npm ci` — OpenCode CLI 2.6.4 из [lock-файла](.github/opencode/package-lock.json). `opencode run --standalone --auto --archived --format json` вызывает `opencode/deepseek-v4.1-flash-free`. Используем проверенную в проекте версию CLI и бесплатную модель. В ответ попадает последний текстовый блок. Агент читает описание, предыдущие комментарии обсуждения, код и при наличии контекст строки diff. Оболочка, интерактивные вопросы и внешние каталоги, кроме `~/.agents/skills/*`, запрещены. Токены GitHub получает только код workflow.
+
+Скиллы берутся из [`.agents/skills/`](.agents/skills/) основной ветки, чтобы на раннере и локально использовать одну ревизию. Трекер — [Issues проекта 387](https://github.com/neotmiravsego/ai-for-developers-project-387/issues), правила — [docs/agents](docs/agents/), полная проверка — `mise run check`.
+
+| Пример комментария в issue | Результат |
+| --- | --- |
+| `/oc explain this issue` | Объяснение обращения в комментарии |
+| `/opencode Прочитай docs/agents/ и назови трекер и команду проверок` | Проверка контекста проекта |
+| `/oc to-spec Составь спецификацию по обсуждению` | Черновик спецификации или вопросы |
+| `/oc to-tickets Подготовь первый согласованный тикет` | Черновик одного тикета с зависимостями |
+| `/oc Загрузи implement-spec и объясни порядок реализации` | Разбор плана реализации без запуска исполнителей |
+| `/oc publish 123456` | Владелец-администратор подтверждает публикацию одного проверенного черновика из этого же обсуждения |
+
+Для публикации замените `123456` числом после `#issuecomment-` в ссылке на ответ бота. Проверьте заголовок и текст: выберите готовый черновик, а не уточняющий вопрос. Workflow создаёт issue с меткой `ready-for-agent` через `GITHUB_TOKEN` и возвращает ссылку. Повтор команды для того же черновика находит существующую задачу. Ответы публикует `github-actions[bot]` в обсуждении или в ветке комментария к строке. Журнал доступен в [Actions → OpenCode](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/opencode.yml).
+
+Проверка подключения: [команда и ответ](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/2#issuecomment-7891747091), [прогон](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/runs/50660390789), [проверка трекера и скиллов](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/2#issuecomment-7891773866).
 
 В открытом issue владелец репозитория с правами администратора может отдельным комментарием `/opencode fix this` или `/oc fix this` запросить исправление интерфейса. Для PR нужны изменения существующих `frontend/src/pages/*.tsx` и `e2e/tests/*.spec.ts`. Только шаг публикации получает `AGENT_GITHUB_TOKEN` (Contents и Pull requests: Read and write для этого репозитория). Тесты выполняются в CI созданного PR, слияние остаётся за человеком.
 

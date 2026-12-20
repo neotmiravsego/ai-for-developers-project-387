@@ -85,6 +85,12 @@ jobs:
             echo "analyze=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.scan.outputs.analyze == 'true'
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
       - name: Install locked agent
         if: steps.scan.outputs.analyze == 'true'
         run: npm ci --prefix .github/opencode

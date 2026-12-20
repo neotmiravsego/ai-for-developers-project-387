@@ -1,0 +1,14 @@
+package: api
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+output: internal/api/api.gen.go
+output-options:
+  type-mapping:
+    string:
+      formats:
+        date:
+          type: string
+        date-time:
+          type: string

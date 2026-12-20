@@ -1,0 +1,14 @@
+{
+  "name": "calendar-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node ./run-tests.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2"
+  }
+}

@@ -1,0 +1,15 @@
+**
+!backend/go.mod
+!backend/go.sum
+!backend/cmd/server/*.go
+!backend/internal/**/*.go
+**/*_test.go
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig*.json
+!frontend/vite.config.ts
+!frontend/index.html
+!frontend/public/favicon.svg
+!frontend/src/**/*.ts
+!frontend/src/**/*.tsx
+!frontend/src/**/*.css

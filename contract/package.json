@@ -1,0 +1,17 @@
+{
+  "name": "calendar-contract",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate:openapi": "tsp compile src/main.tsp",
+    "generate:sdk": "openapi-ts"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "@typespec/compiler": "1.19.0",
+    "@typespec/http": "1.19.0",
+    "@typespec/openapi": "1.19.0",
+    "@typespec/openapi3": "1.19.0",
+    "typescript": "5.9.3"
+  }
+}

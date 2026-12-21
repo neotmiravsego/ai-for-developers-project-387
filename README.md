@@ -35,6 +35,14 @@ docker run --rm -p 127.0.0.1:8080:8080 calendar-calls:local
 - `hexlet-check` запускается при отправке веток и тегов. `release-please` готовит релиз при push в `main`.
 - [OpenCode](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/opencode.yml) отвечает на новый комментарий в issue, PR или к строке diff (`issue_comment`, `pull_request_review_comment`). Начните комментарий с `/oc explain this issue` или `/opencode объясни эту задачу`. Нужны права записи. Боты и PR из форков исключены.
 
+### Автоматический разбор новых обращений
+
+[OpenCode Issue Triage](.github/workflows/triage.yml) запускается при создании issue (`issues: opened`) без команды `/oc`. Автор должен быть пользователем с ролью `OWNER`, `MEMBER` или `COLLABORATOR` и правом записи. Боты и обращения с метками `ready-for-agent`, `ready-for-human` или `wontfix` из [настроек трекера](docs/agents/triage-labels.md) пропускаются. Состояние и метки проверяются повторно перед публикацией.
+
+Модель `opencode/deepseek-v4.1-flash-free` через скилл `triage` сверяет обращение с кодом и предлагает категорию, статус и следующий шаг. Если данных не хватает, агент задаёт вопросы в комментарии к issue. Решение принимает человек. Для повторного разбора после уточнений напишите `/oc разбери обращение по скиллу triage`.
+
+Права задания — `contents: read` и `issues: write`. Модель читает проект без доступа к оболочке и GitHub-токену. Комментарий публикуется через `GITHUB_TOKEN`. На один номер issue выполняется один запуск одновременно, лимит задания — 15 минут. [Журнал запусков в Actions](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/triage.yml).
+
 ### OpenCode в обсуждениях
 
 В [настройках Actions](https://github.com/neotmiravsego/ai-for-developers-project-387/settings/secrets/actions) владелец добавляет `OPENCODE_API_KEY` для модели и `AGENT_GITHUB_TOKEN` для веток и PR. Для второго нужен краткосрочный fine-grained token только для проекта 387 с правами записи Contents и Pull requests, без Actions и Workflows.

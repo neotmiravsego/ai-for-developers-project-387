@@ -22,8 +22,8 @@ func TestCreateBookingPersistsTopic(t *testing.T) {
 	if booking.Topic != topic {
 		t.Errorf("returned topic = %q, want %q", booking.Topic, topic)
 	}
-	// The owner-facing read that returns the topic belongs to the next ticket;
-	// guard the stored row directly until then.
+	// The owner-facing read that returns the topic is covered by the
+	// upcoming-booking tests; this guard keeps the stored row itself in check.
 	var stored string
 	if err := db.QueryRow("SELECT topic FROM bookings WHERE id = ?", booking.ID).Scan(&stored); err != nil {
 		t.Fatalf("read stored topic: %v", err)

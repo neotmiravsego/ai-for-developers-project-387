@@ -11,7 +11,7 @@ import (
 // ListUpcomingBookings returns meetings that have not ended, ordered by start and ID.
 func (s *BookingStore) ListUpcomingBookings(ctx context.Context, now time.Time) ([]domain.Booking, error) {
 	// SQL bounds the candidates at storage precision; the domain applies the strict cutoff.
-	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.start_at, b.end_at,
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.start_at, b.end_at, b.topic,
 		t.id, t.name, t.description, t.duration_minutes, t.created_at
 		FROM bookings b JOIN meeting_types t ON t.id = b.meeting_type_id
 		WHERE b.end_at >= ? ORDER BY b.start_at ASC, b.id ASC`, formatStorageTime(now))
@@ -24,7 +24,7 @@ func (s *BookingStore) ListUpcomingBookings(ctx context.Context, now time.Time) 
 	for rows.Next() {
 		var item domain.Booking
 		var start, end, createdAt string
-		if err := rows.Scan(&item.ID, &start, &end, &item.MeetingType.ID, &item.MeetingType.Name,
+		if err := rows.Scan(&item.ID, &start, &end, &item.Topic, &item.MeetingType.ID, &item.MeetingType.Name,
 			&item.MeetingType.Description, &item.MeetingType.DurationMinutes, &createdAt); err != nil {
 			return nil, fmt.Errorf("scan upcoming booking: %w", err)
 		}

@@ -153,6 +153,7 @@ jobs:
         if: steps.access.outputs.allowed == 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL || 'opencode-go/hy4-flash' }}
           FIX: ${{ steps.access.outputs.fix || steps.access.outputs.edit }}
           PR: ${{ steps.access.outputs.pr }}
           DRAFT: ${{ steps.access.outputs.draft }}
@@ -170,6 +171,7 @@ jobs:
         run: |
           set -eu
           : "${OPENCODE_API_KEY:?Missing OpenCode key}"
+          bash .github/opencode/check-go.sh
           task="Answer the request in plain text, without making changes."
           if [ "$DRAFT" = to-spec ]; then
             task="Load to-spec. Draft a specification with main, negative and adjacent scenarios,
@@ -224,7 +226,7 @@ jobs:
              diff:(.comment.diff_hunk // "")[-4000:], request:.comment.body[:2000]}' "$GITHUB_EVENT_PATH")
           echo agent_failed > "$RUNNER_TEMP/reason"
           timeout -k 10s 420s .github/opencode/node_modules/.bin/opencode run --standalone --auto --archived \
-            --model opencode/deepseek-v4.1-flash-free --format json \
+            --model "$OPENCODE_MODEL" --format json \
             "$task Issue or PR #$NUMBER in $GITHUB_REPOSITORY. Use the request language. $sources
             Read discussion.jsonl for previous comments and decisions. Follow AGENTS.md and docs/agents/.
             For an explicit skill request, call skill by exact ID (including to-spec, to-tickets and implement-spec).
@@ -330,7 +332,7 @@ jobs:
       github.event.comment.user.login == github.repository_owner &&
       startsWith(github.event.comment.body, '/oc implement-spec ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 105
     permissions:
       contents: read
       issues: write
@@ -355,9 +357,10 @@ jobs:
           git config user.name opencode-agent
           git config user.email opencode-agent@users.noreply.github.com
       - name: Implement tickets and review integration
-        timeout-minutes: 65
+        timeout-minutes: 90
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_IMPLEMENT_MODEL || 'opencode-go/glm-5.3' }}
         run: bash .github/opencode/implement.sh
       - name: Publish reviewed integration branch
         env:

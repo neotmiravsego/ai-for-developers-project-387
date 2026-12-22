@@ -153,7 +153,7 @@ jobs:
         if: steps.access.outputs.allowed == 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL || 'opencode-go/hy4-flash' }}
           FIX: ${{ steps.access.outputs.fix || steps.access.outputs.edit }}
           PR: ${{ steps.access.outputs.pr }}
           DRAFT: ${{ steps.access.outputs.draft }}
@@ -171,6 +171,7 @@ jobs:
         run: |
           set -eu
           : "${OPENCODE_API_KEY:?Missing OpenCode key}"
+          bash .github/opencode/check-go.sh
           task="Answer the request in plain text, without making changes."
           if [ "$DRAFT" = to-spec ]; then
             task="Load to-spec. Draft a specification with main, negative and adjacent scenarios,
@@ -359,7 +360,7 @@ jobs:
         timeout-minutes: 90
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_MODEL: ${{ vars.OPENCODE_IMPLEMENT_MODEL || vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_IMPLEMENT_MODEL || 'opencode-go/glm-5.3' }}
         run: bash .github/opencode/implement.sh
       - name: Publish reviewed integration branch
         env:

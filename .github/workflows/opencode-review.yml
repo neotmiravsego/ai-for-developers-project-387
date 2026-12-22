@@ -174,7 +174,7 @@ jobs:
       - name: Review in read-only mode
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_MODEL: ${{ vars.OPENCODE_REVIEW_MODEL || vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_REVIEW_MODEL || 'opencode-go/glm-5.3' }}
           OPENCODE_CONFIG_CONTENT: >-
             {"permissions":[{"action":"*","resource":"*","effect":"deny"},
             {"action":"read","resource":"*","effect":"allow"},
@@ -184,6 +184,16 @@ jobs:
         run: |
           set -euo pipefail
           : "${OPENCODE_API_KEY:?Missing OpenCode key}"
+          # The trusted checkout may predate check-go.sh. Never execute a helper from the PR.
+          if [[ "$OPENCODE_MODEL" == opencode-go/* ]]; then
+            if ! printf 'Authorization: Bearer %s\n' "$OPENCODE_API_KEY" |
+              curl -qfsS --max-time 10 -H @- https://opencode.ai/inference/go/v1/usage |
+              jq -e '[.usage.rolling, .usage.weekly, .usage.monthly] | all(.status == "ok")' >/dev/null; then
+              echo '::error::OpenCode Go unavailable. Check the key (401), subscription (403) and usage limits. Model skipped.'
+              exit 1
+            fi
+            echo "OpenCode Go: $OPENCODE_MODEL"
+          fi
           timeout -k 10s 1200s .github/opencode/node_modules/.bin/opencode run --standalone --archived \
             --agent plan --model "$OPENCODE_MODEL" --format json \
             "Проведи независимое ревью PR #$NUMBER на русском. Правила AGENTS.md и REVIEW.md основной ветки приведены ниже.

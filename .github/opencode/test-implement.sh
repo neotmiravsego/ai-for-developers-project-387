@@ -6,12 +6,20 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export RUNNER_TEMP="$tmp/run" BRANCH=integration NUMBER=6 GITHUB_RUN_ID=123
 export GITHUB_SERVER_URL=https://example.org GITHUB_REPOSITORY=example/calendar
-export OPENCODE_API_KEY=fixture OPENCODE_MODEL=opencode/test-free
+export OPENCODE_API_KEY=fixture OPENCODE_MODEL=opencode-go/glm-5.3
 export PATH="$tmp/bin:$PATH"
 mkdir -p "$tmp/bin" "$tmp/repo/.github/opencode/node_modules/.bin" "$RUNNER_TEMP/spec"
-cp .github/opencode/{implement.sh,pr-body.awk} "$tmp/repo/.github/opencode/"
+cp .github/opencode/{implement.sh,pr-body.awk,check-go.sh} "$tmp/repo/.github/opencode/"
 cp .github/pull_request_template.md "$tmp/repo/.github/"
 cd "$tmp/repo"
+cat > "$tmp/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+test "$*" = '-qfsS --max-time 10 -H @- https://opencode.ai/inference/go/v1/usage'
+grep -Fxq 'Authorization: Bearer fixture'
+echo check >> "$RUNNER_TEMP/usage-checks"
+jq -cn --arg status "${WEEKLY:-ok}" '{usage:{rolling:{status:"ok"},weekly:{status:$status},monthly:{status:"ok"}}}'
+STUB
 cat > "$tmp/bin/timeout" <<'STUB'
 #!/usr/bin/env bash
 set -eu
@@ -51,7 +59,7 @@ case "$edits" in
       esac ;;
   *) exit 2 ;;
 esac
-[[ "$*" == *"--model opencode/test-free "* ]]
+[[ "$*" == *"--model opencode-go/glm-5.3 "* ]]
 jq -cn --arg text "$answer" '{type:"text",part:{text:$text}}'
 STUB
 chmod +x "$tmp/bin/"* .github/opencode/node_modules/.bin/opencode
@@ -69,8 +77,12 @@ git config user.email test@example.org
 git add -f -- .github/pull_request_template.md opencode.json contract backend frontend e2e
 git commit -qm base
 base=$(git rev-parse HEAD)
+if WEEKLY=rate-limited bash .github/opencode/check-go.sh 2> "$tmp/refusal"; then exit 1; fi
+grep -q 'Model skipped' "$tmp/refusal"
+: > "$RUNNER_TEMP/usage-checks"
 bash .github/opencode/implement.sh > "$tmp/log" || { cat "$tmp/log"; exit 1; }
 test "$(git log --reverse --format=%s "$base..HEAD")" = $'feat(booking): Guest (#8)\nfeat(booking): Owner (#9)'
+test "$(wc -l < "$RUNNER_TEMP/usage-checks")" -eq "$(wc -l < "$RUNNER_TEMP/calls")"
 test "$(cat "$RUNNER_TEMP/reviewed")" = "$(git rev-parse HEAD)"
 grep -q 'Closes #9' "$RUNNER_TEMP/pr.md"
 test "$(grep -c frontend "$RUNNER_TEMP/calls")" = 2

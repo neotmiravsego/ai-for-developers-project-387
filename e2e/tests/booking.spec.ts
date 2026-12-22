@@ -392,3 +392,49 @@ test('a taken slot keeps the 409 flow when the guest typed a topic', async ({
     await context.close()
   }
 })
+
+test('guest corrects the topic after 422 without reloading', async ({
+  page,
+}) => {
+  await createType(page, 'intro', 'Знакомство')
+  await page.goto('/book/intro')
+  await chooseDay(page)
+  const slot = page.locator('[data-slot-start]').first()
+  const start = await slot.getAttribute('data-slot-start')
+  if (!start) throw new Error('No start on slot button')
+  await slot.click()
+
+  const field = page.getByLabel('Тема разговора')
+  await field.fill('ё'.repeat(201))
+  const rejected = waitForBooking(page)
+  await confirmButton(page).click()
+  expect((await rejected).status()).toBe(422)
+  await expect(
+    page.getByRole('heading', { name: 'Подтверждение бронирования' }),
+  ).toBeVisible()
+  await expect(
+    page.getByText('Тема должна содержать не более 200 символов', {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await expect(field).toHaveValue('ё'.repeat(201))
+
+  await field.fill('Новая тема')
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(
+    page.getByText('Тема должна содержать не более 200 символов', {
+      exact: true,
+    }),
+  ).toHaveCount(0)
+  await expect(field).toHaveAccessibleDescription(
+    'Необязательно, до 200 символов.',
+  )
+
+  const accepted = waitForBooking(page)
+  await confirmButton(page).click()
+  const response = await accepted
+  expect(response.status()).toBe(201)
+  expect(await response.json()).toMatchObject({ start, topic: 'Новая тема' })
+  await expect(page.getByRole('heading', { name: 'Вы записаны' })).toBeVisible()
+})

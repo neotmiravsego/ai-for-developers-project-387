@@ -41,9 +41,7 @@ async function bookSlotAsGuest(
       response.url().endsWith('/api/bookings') &&
       response.request().method() === 'POST',
   )
-  await guest
-    .getByRole('button', { name: 'Подтвердить бронирование' })
-    .click()
+  await guest.getByRole('button', { name: 'Подтвердить бронирование' }).click()
   expect((await created).status()).toBe(201)
   return dateAndTime
 }

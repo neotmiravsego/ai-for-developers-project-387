@@ -67,6 +67,13 @@ function create(title, body) {
   return number
 }
 
+function commentOn(number, body) {
+  gh(
+    ['issue', 'comment', String(number), '--repo', repo, '--body-file', '-'],
+    body,
+  )
+}
+
 const digest = (data) =>
   createHash('sha256').update(JSON.stringify(data)).digest('hex')
 const isBot = (row) => row.user.login === 'github-actions[bot]'
@@ -97,11 +104,23 @@ if (journals.length > 1 || journals[0]?.state === 'closed')
   throw new Error('Проверьте журнал аудита. Нужен один открытый журнал')
 const journal = journals[0]?.number
 const resultPrefix = `<!-- calendar-audit:result:${training ? 'training' : 'regular'}:`
-const previous = journal
-  ? list(`issues/${journal}/comments?per_page=100`)
-      .filter((row) => starts(row, resultPrefix))
-      .at(-1)
-  : null
+const history = journal
+  ? list(`issues/${journal}/comments?per_page=100`).filter((row) =>
+      starts(row, '<!-- calendar-audit:result:'),
+    )
+  : []
+const previous = history.filter((row) => starts(row, resultPrefix)).at(-1)
+
+// A manually filed issue has no audit marker. Remember verified links in the
+// bot's own journal so a different model response cannot create a duplicate.
+const linked = new Map()
+for (const { body } of history) {
+  for (const [, key, number] of body.matchAll(
+    /^<!-- calendar-audit:link:([a-f0-9]{64}):(\d+) -->\r?$/gm,
+  )) {
+    linked.set(key, Number(number))
+  }
+}
 
 // Plan every publication before the first write. A line number or a model paraphrase
 // can change between runs while the original comment stays the same.
@@ -109,19 +128,24 @@ const candidates = report('candidates.txt').split('\n')
 const example = training ? report('training.md').split('\n') : []
 const tasks = new Map()
 function plan(item, demo) {
-  const line = (demo ? example : candidates).find(
-    (text) => text.startsWith(item.source + ':') && text.includes(item.quote),
+  const line = (demo ? example : candidates).find((text) =>
+    text.startsWith(item.source + ':'),
   )
-  if (!line || !/\b(TODO|FIXME)\b/i.test(item.quote))
+  const content = line?.slice(item.source.length + 1)
+  if (!content?.includes(item.quote) || !/\b(TODO|FIXME)\b/i.test(item.quote))
     throw new Error('Не найдена исходная строка')
   const file = item.source.replace(/:\d+$/, '')
+  const comment = content.slice(content.search(/\b(TODO|FIXME)\b/i))
   const key = demo
     ? 'training-empty-name-v1'
-    : digest([file, line.slice(item.source.length + 1).trim()])
+    : digest([file, comment.replace(/\s+/gu, ' ').trim()])
   const marker = `<!-- calendar-audit:finding:${key} -->`
-  const existing = issues.find((row) => starts(row, marker))
-  const match = issues.find((row) => row.number === item.issue)
-  if (item.issue !== null && !match)
+  const existing = issues.filter((row) => starts(row, marker))
+  if (existing.length > 1)
+    throw new Error('Найдено несколько задач с одним идентификатором находки')
+  const target = existing[0]?.number ?? linked.get(key) ?? item.issue
+  const match = issues.find((row) => row.number === target)
+  if (target !== null && !match)
     throw new Error('Связанная задача отсутствует в актуальном списке')
   if (
     !demo &&
@@ -132,7 +156,9 @@ function plan(item, demo) {
     throw new Error(
       'Журнал или учебная задача ошибочно указаны как реальная находка',
     )
-  const number = existing?.number ?? (demo ? undefined : match?.number)
+  if (demo && match && !existing.length)
+    throw new Error('Учебный пример связан с посторонней задачей')
+  const number = match?.number
   if (tasks.has(key) && !number) return
   const title = demo
     ? '[Учебная задача] Проверка пустого имени'
@@ -152,10 +178,25 @@ function plan(item, demo) {
     `[Запуск и отчёт аудита](${run}) · ревизия ${meta.sha}`,
   ].join('\n\n')
   if (body.length > 60000) throw new Error('Описание задачи слишком длинное')
-  tasks.set(key, { demo, title, body, number })
+  tasks.set(key, { demo, title, body, number, marker })
 }
 for (const item of answer.findings) plan(item, false)
 if (training) plan(answer.training, true)
+
+// New evidence can supplement an open audit issue. Never post to an arbitrary
+// target supplied by the model. Check comments before any write, including on retry.
+for (const [key, task] of tasks) {
+  if (task.demo || !task.number || linked.has(key)) continue
+  const owner = issues.find((row) => row.number === task.number)
+  if (
+    owner.state !== 'open' ||
+    !starts(owner, '<!-- calendar-audit:finding:') ||
+    starts(owner, task.marker)
+  )
+    continue
+  const comments = list(`issues/${task.number}/comments?per_page=100`)
+  task.update = !comments.some((row) => starts(row, task.marker))
+}
 
 const logNumber =
   journal ??
@@ -165,8 +206,12 @@ const logNumber =
   )
 console.log(`[Журнал аудита](${base}/issues/${logNumber})\n`)
 const links = []
-for (const task of tasks.values()) {
+const associations = []
+for (const [key, task] of tasks) {
   task.number ??= create(task.title, task.body)
+  if (task.update) commentOn(task.number, task.body)
+  if (!task.demo)
+    associations.push(`<!-- calendar-audit:link:${key}:${task.number} -->`)
   const link = `- ${task.demo ? 'Учебная задача' : 'Находка'} [#${task.number}](${base}/issues/${task.number})`
   links.push(link)
   console.log(link)
@@ -183,11 +228,9 @@ if (previous?.body.startsWith(marker)) {
     links.join('\n'),
     training ? 'Учебный пример не входит в число дефектов приложения.' : '',
     `[Запуск и отчёт](${run}) · ревизия ${meta.sha}`,
+    associations.join('\n'),
   ]
     .filter(Boolean)
     .join('\n\n')
-  gh(
-    ['issue', 'comment', String(logNumber), '--repo', repo, '--body-file', '-'],
-    body,
-  )
+  commentOn(logNumber, body)
 }

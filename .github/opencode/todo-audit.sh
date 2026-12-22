@@ -28,7 +28,9 @@ collect() {
     echo 'Совпадений: 0' > "$audit/candidates.txt"
   fi
   cp "$audit/candidates.txt" "$reports/"
-  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$TRAINING" == true ]]; then
+  local demo=false
+  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "${TRAINING:-false}" == true ]]; then
+    demo=true
     cat > "$audit/training.md" <<'TRAINING'
 # Учебный отчёт — синтетические данные
 
@@ -41,12 +43,17 @@ TRAINING
 
   stage 'загрузка открытых и закрытых Issues'
   gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" |
-    jq -sc '
+    jq -sc --argjson demo "$demo" '
       if length == 0 or any(.[]; type != "array") then error("Invalid issue index") end |
       .[][] | select(has("pull_request") | not) |
       if (.number | type) != "number" or (.title | type) != "string" or
          (.state != "open" and .state != "closed") or (.html_url | type) != "string"
-      then error("Invalid issue") end | {number,title,state,html_url,body}' > "$audit/issues.jsonl"
+      then error("Invalid issue") end |
+      (.user.login == "github-actions[bot]") as $bot |
+      select(($bot and ((.body // "") | startswith("<!-- calendar-audit:journal:"))) | not) |
+      ($bot and ((.body // "") | startswith("<!-- calendar-audit:finding:training-"))) as $training |
+      select($demo or ($training | not)) |
+      {number,title,state,html_url,body,training:$training}' > "$audit/issues.jsonl"
   stage 'подготовка OpenCode'
 }
 
@@ -57,7 +64,7 @@ analyze() {
   local instruction='Учебного отчёта нет. Верни training: null.'
   if [[ -f training.md ]]; then
     instruction='Прочитай training.md. Разбери пример отдельно в training по той же схеме, что и одну находку.
-Для него учитывай только прежнюю учебную задачу с той же находкой.
+Для него учитывай только задачу с training=true в issues.jsonl. Если её нет, укажи issue=null.
 Не включай учебный пример в findings, число реальных находок или итог реальной проверки.'
   fi
 

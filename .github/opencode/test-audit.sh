@@ -23,6 +23,12 @@ gh() {
   echo '[{"number":1,"title":"Old","state":"closed","html_url":"https://example.org/1"},{"pull_request":{}}]'
   [[ "$CASE" != partial ]] || return 1
   echo '[{"number":2,"title":"Open","state":"open","html_url":"https://example.org/2","body":"PRIVATE_INDEX"}]'
+  echo '[{"number":3,"title":"Journal","state":"open","html_url":"https://example.org/3",
+          "user":{"login":"github-actions[bot]"},"body":"<!-- calendar-audit:journal:v1 -->"}]'
+  if [[ "$CASE" != training ]]; then
+    echo '[{"number":4,"title":"Example","state":"closed","html_url":"https://example.org/4",
+            "user":{"login":"github-actions[bot]"},"body":"<!-- calendar-audit:finding:training-empty-name-v1 -->"}]'
+  fi
 }
 curl() {
   grep -Fxq 'Authorization: Bearer fixture' || return 1
@@ -32,7 +38,11 @@ curl() {
 timeout() {
   test -z "${GH_TOKEN:-}" && test "$PWD" = "$RUNNER_TEMP/audit" || return 1
   [[ "$*" == *'--agent plan --model opencode-go/hy4-flash --format json'* ]] || return 1
-  jq -se 'map(.number) == [1,2]' issues.jsonl >/dev/null || return 1
+  if [[ -f training.md && "$CASE" != training ]]; then
+    jq -se 'map(.number) == [1,2,4] and .[2].training' issues.jsonl >/dev/null || return 1
+  else
+    jq -se 'map(.number) == [1,2]' issues.jsonl >/dev/null || return 1
+  fi
   touch "$RUNNER_TEMP/model-called"
   local training=null findings='[]' summary='Подтверждённых TODO/FIXME не обнаружено.' result=complete
   if [[ -f training.md ]]; then
@@ -46,22 +56,26 @@ timeout() {
     incomplete) result=incomplete; summary='Не удалось прочитать файл' ;;
     missed) training=null ;;
     invented) findings="[$training]" ;;
-    real) findings='[{"source":"app.ts:1","quote":"FIXME: check date","problem":"Date","impact":"Error","priority":"High","action":"Validate","issue":1}]'
-          summary='Одна находка' ;;
+    wrong_link) training=$(jq -c '.issue=1' <<< "$training") ;;
+    repeat) training=$(jq -c '.issue=4' <<< "$training") ;;
+    real|mixed|wrong_demo)
+      findings='[{"source":"app.ts:1","quote":"FIXME: check date","problem":"Date","impact":"Error","priority":"High","action":"Validate","issue":1}]'
+      if [[ "$CASE" == wrong_demo ]]; then findings=$(jq -c '.[0].issue=4' <<< "$findings"); fi
+      summary='Одна находка' ;;
   esac
   jq -cn --arg status "$result" --arg summary "$summary" --argjson findings "$findings" --argjson training "$training" \
     '{type:"text",part:{text:({$status,$summary,$findings,$training}|tojson)}}'
 }
 export -f gh curl timeout
 
-for CASE in clean scheduled training missed invented partial quota timeout invalid incomplete real; do
+for CASE in clean scheduled training repeat wrong_link missed invented partial quota timeout invalid incomplete real mixed wrong_demo; do
   export CASE RUNNER_TEMP="$tmp/$CASE" GITHUB_EVENT_NAME=workflow_dispatch TRAINING=false
   mkdir "$RUNNER_TEMP"
   export GITHUB_STEP_SUMMARY="$RUNNER_TEMP/summary.md"
   reports="$RUNNER_TEMP/reports"
   case "$CASE" in
     scheduled) GITHUB_EVENT_NAME=schedule; TRAINING=true ;;
-    training|missed|invented) TRAINING=true ;;
+    training|repeat|wrong_link|missed|invented|mixed|wrong_demo) TRAINING=true ;;
     real) echo '// FIXME: check date' > app.ts; git add app.ts ;;
   esac
   outcome=skipped
@@ -77,7 +91,7 @@ for CASE in clean scheduled training missed invented partial quota timeout inval
   cmp "$reports/candidates.txt" "$RUNNER_TEMP/audit/candidates.txt"
   if grep -ERq 'PRIVATE_|fixture' "$reports"; then exit 1; fi
   case "$CASE" in
-    clean|scheduled|training|real)
+    clean|scheduled|training|repeat|real|mixed)
       test "$status" = complete
       test -s "$reports/agent.json" ;;
     *)
@@ -89,6 +103,9 @@ for CASE in clean scheduled training missed invented partial quota timeout inval
     clean|scheduled) test ! -f "$reports/training.md"; grep -Fxq 'Совпадений: 0' "$reports/candidates.txt" ;;
     training) test -s "$reports/training.md"; grep -q 'Учебный пример' "$GITHUB_STEP_SUMMARY"
               grep -q 'Реальных находок — 0' "$GITHUB_STEP_SUMMARY" ;;
+    repeat) grep -Fq '[#4](https://example.org/4) (closed)' "$GITHUB_STEP_SUMMARY" ;;
+    mixed) grep -q 'Реальных находок — 1' "$GITHUB_STEP_SUMMARY"
+           grep -q 'Учебный пример' "$GITHUB_STEP_SUMMARY" ;;
     partial|quota) test ! -e "$RUNNER_TEMP/model-called" ;;
     incomplete) grep -q 'Не удалось прочитать файл' "$GITHUB_STEP_SUMMARY" ;;
     real) grep -Fq '[#1](https://example.org/1) (closed)' "$GITHUB_STEP_SUMMARY" ;;

@@ -283,6 +283,7 @@ components:
         - start
         - end
         - meetingType
+        - topic
       properties:
         id:
           type: string
@@ -294,6 +295,11 @@ components:
           format: date-time
         meetingType:
           $ref: '#/components/schemas/MeetingType'
+        topic:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: Trimmed topic, up to 200 Unicode code points; null means no topic.
     BookingList:
       type: object
       required:
@@ -317,6 +323,10 @@ components:
         start:
           type: string
           format: date-time
+        topic:
+          type: string
+          nullable: true
+          description: After trimming, up to 200 Unicode code points; omitted, null, empty, or whitespace-only means no topic.
     CreateMeetingTypeRequest:
       type: object
       required:

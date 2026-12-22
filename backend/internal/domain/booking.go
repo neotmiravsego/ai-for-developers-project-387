@@ -15,12 +15,14 @@ var (
 	ErrSlotTaken = errors.New("slot taken")
 )
 
-// Booking is a committed meeting with its absolute start and end.
+// Booking is a committed meeting with its absolute start, end and guest topic.
 type Booking struct {
 	ID          string
 	Start       time.Time
 	End         time.Time
 	MeetingType MeetingType
+	// Topic is the trimmed guest topic; empty means no topic.
+	Topic string
 }
 
 // IsUpcoming includes meetings in progress but excludes those ending at now.
@@ -35,7 +37,8 @@ type BookingRepository interface {
 	// ListPastBookings takes a positive page size and returns an optional continuation key.
 	ListPastBookings(ctx context.Context, now time.Time, limit int, cursor *BookingCursor) ([]Booking, *BookingCursor, error)
 	// CreateBooking evaluates now only after acquiring the write lock.
-	CreateBooking(ctx context.Context, meetingTypeID string, start time.Time, schedule Schedule, now func() time.Time) (Booking, error)
+	// The topic is the already-normalized guest topic; empty means no topic.
+	CreateBooking(ctx context.Context, meetingTypeID string, start time.Time, topic string, schedule Schedule, now func() time.Time) (Booking, error)
 }
 
 // BookingEnd validates the calendar window and the same slot rules as availability.

@@ -18,7 +18,7 @@ func TestListUpcomingBookingsSelectsAndOrdersFixtures(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	seedBookingTypes(t, db)
 	// Equal starts are permitted by SQLite; use fixtures to exercise the ID tie-breaker.
-	if _, err := db.Exec(`INSERT INTO bookings VALUES
+	if _, err := db.Exec(`INSERT INTO bookings (id, meeting_type_id, start_at, end_at) VALUES
 		('first-by-id-only', 'short', '2026-12-14T11:00:00Z', '2026-12-14T11:30:00Z'),
 		('z-tie', 'short', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),
 		('b-tie', 'other', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),

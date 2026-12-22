@@ -26,7 +26,7 @@ func TestListUpcomingBookingsContract(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO meeting_types VALUES
 		('intro', 'Знакомство', '', 30, '2026-01-01T10:00:00Z'),
 		('review', 'Разбор', 'Детали', 60, '2026-01-01T10:00:00Z');
-		INSERT INTO bookings VALUES
+		INSERT INTO bookings (id, meeting_type_id, start_at, end_at) VALUES
 		('a-future', 'review', '2026-12-14T11:00:00Z', '2026-12-14T12:00:00Z'),
 		('z-ongoing', 'intro', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),
 		('ended-now', 'intro', '2026-12-14T09:30:00Z', '2026-12-14T10:00:00Z')`); err != nil {
@@ -44,9 +44,9 @@ func TestListUpcomingBookingsContract(t *testing.T) {
 	t.Cleanup(srv.Close)
 	const expected = `{"items":[
 		{"id":"z-ongoing","start":"2026-12-14T13:00:00+03:00","end":"2026-12-14T13:30:00+03:00",
-		"meetingType":{"id":"intro","name":"Знакомство","description":"","durationMinutes":30}},
+		"meetingType":{"id":"intro","name":"Знакомство","description":"","durationMinutes":30},"topic":null},
 		{"id":"a-future","start":"2026-12-14T14:00:00+03:00","end":"2026-12-14T15:00:00+03:00",
-		"meetingType":{"id":"review","name":"Разбор","description":"Детали","durationMinutes":60}}]}`
+		"meetingType":{"id":"review","name":"Разбор","description":"Детали","durationMinutes":60},"topic":null}]}`
 	for i, tc := range []struct{ query, body string }{
 		{"", expected},
 		{"?limit=1&cursor=not-a-cursor&unknown=1", expected},

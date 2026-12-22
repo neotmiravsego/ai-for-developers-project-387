@@ -36,7 +36,7 @@ func TestListPastBookingsHTTPPages(t *testing.T) {
 		return items
 	}
 	checkPage("", 0, nil)
-	if _, err := db.Exec(`INSERT INTO bookings VALUES
+	if _, err := db.Exec(`INSERT INTO bookings (id, meeting_type_id, start_at, end_at) VALUES
 		('c', 'intro', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),
 		('b', 'intro', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),
 		('a', 'intro', '2026-12-14T09:00:00Z', '2026-12-14T09:30:00Z'),
@@ -46,7 +46,7 @@ func TestListPastBookingsHTTPPages(t *testing.T) {
 	cursor := base64.RawURLEncoding.EncodeToString([]byte("2026-12-14T10:00:00Z|b"))
 	items := checkPage("?limit=2&ignored=true", 2, cursor)
 	want := map[string]any{
-		"id": "c", "start": "2026-12-14T13:00:00+03:00", "end": "2026-12-14T13:30:00+03:00",
+		"id": "c", "start": "2026-12-14T13:00:00+03:00", "end": "2026-12-14T13:30:00+03:00", "topic": nil,
 		"meetingType": map[string]any{"id": "intro", "name": "Знакомство", "description": "", "durationMinutes": float64(30)},
 	}
 	if !reflect.DeepEqual(items[0], want) || items[1].(map[string]any)["id"] != "b" {
@@ -66,7 +66,7 @@ func TestListPastBookingsHTTPLimitsAndInvalidQueries(t *testing.T) {
 	db, srv := openAvailabilityServer(t, weekdaySchedule(t, "UTC"), now)
 	for i := range 101 {
 		start := now.Add(-time.Duration(i+1) * time.Hour)
-		if _, err := db.Exec(`INSERT INTO bookings VALUES (?, 'intro', ?, ?)`, fmt.Sprint(i), start.Format(time.RFC3339), start.Add(30*time.Minute).Format(time.RFC3339)); err != nil {
+		if _, err := db.Exec(`INSERT INTO bookings (id, meeting_type_id, start_at, end_at) VALUES (?, 'intro', ?, ?)`, fmt.Sprint(i), start.Format(time.RFC3339), start.Add(30*time.Minute).Format(time.RFC3339)); err != nil {
 			t.Fatal(err)
 		}
 	}

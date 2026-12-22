@@ -57,10 +57,10 @@ func TestCreateBookingRejectsCrossTypeOverlap(t *testing.T) {
 	db, _, bookings := openBookingStore(t)
 	seedBookingTypes(t, db)
 	ctx := context.Background()
-	if _, err := bookings.CreateBooking(ctx, "long", bookingTime(10, 0), bookingSchedule, bookingClock); err != nil {
+	if _, err := bookings.CreateBooking(ctx, "long", bookingTime(10, 0), "", bookingSchedule, bookingClock); err != nil {
 		t.Fatal(err)
 	}
-	if booking, err := bookings.CreateBooking(ctx, "short", bookingTime(10, 30), bookingSchedule, bookingClock); !errors.Is(err, domain.ErrSlotTaken) {
+	if booking, err := bookings.CreateBooking(ctx, "short", bookingTime(10, 30), "", bookingSchedule, bookingClock); !errors.Is(err, domain.ErrSlotTaken) {
 		t.Errorf("10:30–11:00 of another type vs 10:00–11:00: booking id=%q, err=%v; want SlotTaken", booking.ID, err)
 	}
 	assertBookingCount(t, bookings, 1)
@@ -83,7 +83,7 @@ func TestCreateBookingConcurrentSameSlot(t *testing.T) {
 		go func() {
 			ready.Done()
 			<-start
-			_, err := stores[i%len(stores)].CreateBooking(ctx, "short", bookingTime(10, 0), bookingSchedule, bookingClock)
+			_, err := stores[i%len(stores)].CreateBooking(ctx, "short", bookingTime(10, 0), "", bookingSchedule, bookingClock)
 			results <- err
 		}()
 	}
@@ -146,10 +146,10 @@ func TestCreateBookingCrossTypeIntervalBoundaries(t *testing.T) {
 			db, _, store := openBookingStore(t)
 			seedBookingTypes(t, db)
 			ctx := context.Background()
-			if _, err := store.CreateBooking(ctx, tc.first, bookingTime(9, tc.firstMinute), bookingSchedule, bookingClock); err != nil {
+			if _, err := store.CreateBooking(ctx, tc.first, bookingTime(9, tc.firstMinute), "", bookingSchedule, bookingClock); err != nil {
 				t.Fatal(err)
 			}
-			_, err := store.CreateBooking(ctx, tc.second, bookingTime(9, tc.secondMinute), bookingSchedule, bookingClock)
+			_, err := store.CreateBooking(ctx, tc.second, bookingTime(9, tc.secondMinute), "", bookingSchedule, bookingClock)
 			if tc.conflict {
 				if !errors.Is(err, domain.ErrSlotTaken) {
 					t.Fatalf("got %v, want SlotTaken", err)
@@ -177,7 +177,7 @@ func TestCreateBookingConcurrentDisjointIntervals(t *testing.T) {
 	for index, store := range stores {
 		go func() {
 			<-start
-			_, err := store.CreateBooking(ctx, "short", bookingTime(9, index*30), bookingSchedule, bookingClock)
+			_, err := store.CreateBooking(ctx, "short", bookingTime(9, index*30), "", bookingSchedule, bookingClock)
 			results <- err
 		}()
 	}
@@ -225,7 +225,7 @@ func TestCreateBookingBusyTimeoutIsTechnicalError(t *testing.T) {
 	defer cancel()
 	lock := holdBookingLock(ctx, t, first, "BEGIN IMMEDIATE")
 	store := storage.NewBookingStore(second)
-	_, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), bookingSchedule, func() time.Time {
+	_, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), "", bookingSchedule, func() time.Time {
 		t.Error("clock read before obtaining the SQLite write lock")
 		return bookingClock()
 	})
@@ -249,7 +249,7 @@ func TestCreateBookingUsesClockAfterWaitingForIndependentWriter(t *testing.T) {
 	var clockCalls atomic.Int32
 	result := make(chan error, 1)
 	go func() {
-		_, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), bookingSchedule, func() time.Time {
+		_, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), "", bookingSchedule, func() time.Time {
 			clockCalls.Add(1)
 			if afterMidnight.Load() {
 				return bookingTime(0, 0)
@@ -316,7 +316,7 @@ func TestCreateBookingCancellationRollsBackAndReleasesConnection(t *testing.T) {
 	seedBookingTypes(t, db)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), bookingSchedule, func() time.Time {
+	_, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), "", bookingSchedule, func() time.Time {
 		cancel() // This clock is called inside the active writer transaction.
 		return bookingClock()
 	})
@@ -331,7 +331,7 @@ func assertFailedBooking(t *testing.T, store *storage.BookingStore, failure stri
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	booking, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), bookingSchedule, bookingClock)
+	booking, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), "", bookingSchedule, bookingClock)
 	if err == nil || !strings.Contains(err.Error(), failure) || booking.ID != "" {
 		t.Fatalf("want no booking after %s; got %+v, %v", failure, booking, err)
 	}
@@ -342,7 +342,7 @@ func assertCanBookAfterFailure(t *testing.T, store *storage.BookingStore) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), bookingSchedule, bookingClock); err != nil {
+	if _, err := store.CreateBooking(ctx, "short", bookingTime(10, 0), "", bookingSchedule, bookingClock); err != nil {
 		t.Fatal(err)
 	}
 	assertBookingCount(t, store, 1)
@@ -396,7 +396,7 @@ func TestBookingsRetainInstantsAfterReopenWithNewSchedule(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	seedBookingTypes(t, db)
-	created, err := storage.NewBookingStore(db).CreateBooking(ctx, "short", bookingTime(10, 0), bookingSchedule, bookingClock)
+	created, err := storage.NewBookingStore(db).CreateBooking(ctx, "short", bookingTime(10, 0), "", bookingSchedule, bookingClock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +411,7 @@ func TestBookingsRetainInstantsAfterReopenWithNewSchedule(t *testing.T) {
 		WorkDays: map[time.Weekday]bool{time.Tuesday: true},
 	}
 	newStart := bookingTime(12, 0).AddDate(0, 0, 1)
-	if _, err := reopened.CreateBooking(ctx, "short", newStart, newSchedule, bookingClock); err != nil {
+	if _, err := reopened.CreateBooking(ctx, "short", newStart, "", newSchedule, bookingClock); err != nil {
 		t.Fatalf("book using changed schedule: %v", err)
 	}
 	items, err := reopened.ListUpcomingBookings(ctx, bookingClock())

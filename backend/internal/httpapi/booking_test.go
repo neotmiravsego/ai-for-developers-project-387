@@ -20,8 +20,9 @@ func TestCreateBookingReturnsCommittedBooking(t *testing.T) {
 	assertJSONResponse(t, resp, http.StatusCreated)
 	id, _ := resp.body["id"].(string)
 	meetingType, _ := resp.body["meetingType"].(map[string]any)
-	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(id) || len(resp.body) != 4 ||
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(id) || len(resp.body) != 5 ||
 		resp.body["start"] != "2026-12-14T10:00:00+00:00" || resp.body["end"] != "2026-12-14T10:30:00+00:00" ||
+		resp.body["topic"] != nil ||
 		len(meetingType) != 4 || meetingType["id"] != "intro" || meetingType["name"] != "Знакомство" ||
 		meetingType["description"] != "" || meetingType["durationMinutes"] != float64(30) || resp.header.Get("Location") != "" {
 		t.Fatalf("unexpected booking response: %#v", resp.body)
@@ -42,10 +43,15 @@ func TestCreateBookingReturnsSlotTaken(t *testing.T) {
 	}
 	url := srv.URL + "/api/bookings"
 	assertJSONResponse(t, postJSON(t, url, `{"meetingTypeId":"long","start":"2026-12-14T10:00:00Z"}`), http.StatusCreated)
-	resp := postJSON(t, url, `{"meetingTypeId":"intro","start":"2026-12-14T05:30:00-05:00"}`)
+	resp := postJSON(t, url, `{"meetingTypeId":"intro","start":"2026-12-14T05:30:00-05:00","topic":"Повторная тема"}`)
 	assertJSONResponse(t, resp, http.StatusConflict)
 	if resp.body["code"] != "slot_taken" || len(resp.body) != 2 || resp.body["message"] == "" {
 		t.Errorf("want slot_taken without fields, got %#v", resp.body)
+	}
+	upcoming := requestAPI(t, http.MethodGet, srv.URL+"/api/bookings")
+	assertJSONResponse(t, upcoming, http.StatusOK)
+	if items, ok := upcoming.body["items"].([]any); !ok || len(items) != 1 {
+		t.Errorf("upcoming items = %#v, want only the first booking after slot_taken", upcoming.body["items"])
 	}
 }
 
@@ -77,6 +83,10 @@ func TestCreateBookingRequestValidation(t *testing.T) {
 		{"sub-nanosecond off grid", `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00.0000000001Z"}`, 422, "validation_failed", []string{"start"}},
 		{"off grid", `{"meetingTypeId":"intro","start":"2026-12-14T10:10:00Z"}`, 422, "validation_failed", []string{"start"}},
 		{"after work end", `{"meetingTypeId":"intro","start":"2026-12-14T17:45:00Z"}`, 422, "validation_failed", []string{"start"}},
+		{"wrong topic JSON type", `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00Z","topic":false}`, 400, "invalid_json", nil},
+		{"topic over limit", `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00Z","topic":"` + strings.Repeat("x", 201) + `"}`, 422, "validation_failed", []string{"topic"}},
+		{"topic validated before unknown type", `{"meetingTypeId":"missing","start":"2026-12-14T10:00:00Z","topic":"` + strings.Repeat("x", 201) + `"}`, 422, "validation_failed", []string{"topic"}},
+		{"unknown type with valid topic", `{"meetingTypeId":"missing","start":"2026-12-14T10:00:00Z","topic":"Тема"}`, 404, "meeting_type_not_found", nil},
 		{"unknown before structural check", `{"meetingTypeId":"missing","start":"2026-12-14T08:13:00Z"}`, 404, "meeting_type_not_found", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -188,5 +198,113 @@ func TestCreateBookingConcurrentHTTPReturnsOneConflict(t *testing.T) {
 	}
 	if counts[http.StatusCreated] != 1 || counts[http.StatusConflict] != 1 {
 		t.Fatalf("statuses: %v; want one 201 and one 409", counts)
+	}
+}
+
+func TestCreateBookingWithTopicReturnsTrimmedTopic(t *testing.T) {
+	_, srv := openAvailabilityServer(t, weekdaySchedule(t, "UTC"), time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	url := srv.URL + "/api/bookings"
+
+	resp := postJSON(t, url, `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00Z","topic":"  Обсуждение стратегии тестирования нового API  "}`)
+
+	assertJSONResponse(t, resp, http.StatusCreated)
+	if resp.body["topic"] != "Обсуждение стратегии тестирования нового API" {
+		t.Errorf("topic = %#v, want the trimmed topic", resp.body["topic"])
+	}
+	if len(resp.body) != 5 {
+		t.Errorf("booking keys = %#v, want id, start, end, meetingType and topic", resp.body)
+	}
+
+	markup := postJSON(t, url, `{"meetingTypeId":"intro","start":"2026-12-14T11:00:00Z","topic":"<b>Тема</b> разговора"}`)
+	assertJSONResponse(t, markup, http.StatusCreated)
+	if markup.body["topic"] != "<b>Тема</b> разговора" {
+		t.Errorf("topic = %#v, want markup kept as plain text", markup.body["topic"])
+	}
+
+	availability := requestAPI(t, http.MethodGet, srv.URL+"/api/meeting-types/intro/availability")
+	assertJSONResponse(t, availability, http.StatusOK)
+	for _, slot := range slotsOfDay(t, dayByDate(t, decodeDays(t, availability.body), "2026-12-14")) {
+		if slot["start"] == "2026-12-14T10:00:00+00:00" || slot["start"] == "2026-12-14T11:00:00+00:00" {
+			t.Fatal("booking with topic still offered by availability")
+		}
+	}
+}
+
+func TestCreateBookingTopicAbsentVariantsCreateBookings(t *testing.T) {
+	_, srv := openAvailabilityServer(t, weekdaySchedule(t, "UTC"), time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	url := srv.URL + "/api/bookings"
+	bodies := []string{
+		`{"meetingTypeId":"intro","start":"2026-12-14T10:00:00Z"}`,
+		`{"meetingTypeId":"intro","start":"2026-12-14T10:30:00Z","topic":null}`,
+		`{"meetingTypeId":"intro","start":"2026-12-14T11:00:00Z","topic":""}`,
+		`{"meetingTypeId":"intro","start":"2026-12-14T11:30:00Z","topic":" \t\n "}`,
+	}
+	for _, body := range bodies {
+		resp := postJSON(t, url, body)
+		assertJSONResponse(t, resp, http.StatusCreated)
+		if len(resp.body) != 5 || resp.body["topic"] != nil {
+			t.Errorf("body %s: response = %#v, want a created booking without topic", body, resp.body)
+		}
+	}
+	availability := requestAPI(t, http.MethodGet, srv.URL+"/api/meeting-types/intro/availability")
+	assertJSONResponse(t, availability, http.StatusOK)
+	starts := make(map[string]bool)
+	for _, slot := range slotsOfDay(t, dayByDate(t, decodeDays(t, availability.body), "2026-12-14")) {
+		start, _ := slot["start"].(string)
+		starts[start] = true
+	}
+	for _, booked := range []string{
+		"2026-12-14T10:00:00+00:00",
+		"2026-12-14T10:30:00+00:00",
+		"2026-12-14T11:00:00+00:00",
+		"2026-12-14T11:30:00+00:00",
+	} {
+		if starts[booked] {
+			t.Errorf("slot %s still offered, want the booking without topic created", booked)
+		}
+	}
+}
+
+func TestCreateBookingTopicUnicodeLimits(t *testing.T) {
+	_, srv := openAvailabilityServer(t, weekdaySchedule(t, "UTC"), time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC))
+	url := srv.URL + "/api/bookings"
+	exact := strings.Repeat("題", 200)
+
+	accepted := postJSON(t, url, `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00Z","topic":"`+exact+`"}`)
+	assertJSONResponse(t, accepted, http.StatusCreated)
+	if accepted.body["topic"] != exact {
+		t.Errorf("topic of 200 code points = %#v, want the exact topic", accepted.body["topic"])
+	}
+
+	padded := postJSON(t, url, `{"meetingTypeId":"intro","start":"2026-12-14T10:30:00Z","topic":"  `+exact+`  "}`)
+	assertJSONResponse(t, padded, http.StatusCreated)
+	if padded.body["topic"] != exact {
+		t.Errorf("padded topic of 200 code points = %#v, want the trimmed topic", padded.body["topic"])
+	}
+
+	for _, tc := range []struct{ name, topic string }{
+		{"201 code points", strings.Repeat("題", 201)},
+		{"201 emoji code points", strings.Repeat("🚀", 201)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := postJSON(t, url, `{"meetingTypeId":"intro","start":"2026-12-14T11:00:00Z","topic":"`+tc.topic+`"}`)
+			assertBookingError(t, resp, http.StatusUnprocessableEntity, "validation_failed", "topic")
+		})
+	}
+
+	availability := requestAPI(t, http.MethodGet, srv.URL+"/api/meeting-types/intro/availability")
+	assertJSONResponse(t, availability, http.StatusOK)
+	starts := make(map[string]bool)
+	for _, slot := range slotsOfDay(t, dayByDate(t, decodeDays(t, availability.body), "2026-12-14")) {
+		start, _ := slot["start"].(string)
+		starts[start] = true
+	}
+	if !starts["2026-12-14T11:00:00+00:00"] {
+		t.Error("slot rejected by topic validation is no longer offered")
+	}
+	for _, booked := range []string{"2026-12-14T10:00:00+00:00", "2026-12-14T10:30:00+00:00"} {
+		if starts[booked] {
+			t.Errorf("slot %s still offered, want the accepted booking created", booked)
+		}
 	}
 }

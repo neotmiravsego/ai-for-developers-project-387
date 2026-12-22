@@ -29,6 +29,10 @@ func (h *operationHandler) CreateBooking(ctx context.Context, request api.Create
 	if err != nil || parts == nil {
 		fields["start"] = "Укажите время в формате RFC 3339 со смещением"
 	}
+	topic, topicError := domain.NormalizeBookingTopic(body.Topic)
+	if topicError != "" {
+		fields["topic"] = topicError
+	}
 	if len(fields) > 0 {
 		return bookingValidationError(fields), nil
 	}
@@ -39,7 +43,7 @@ func (h *operationHandler) CreateBooking(ctx context.Context, request api.Create
 	if start.Nanosecond() == 0 && strings.Trim(parts[1], ".0") != "" {
 		start = start.Add(time.Nanosecond)
 	}
-	booking, err := h.bookings.CreateBooking(ctx, body.MeetingTypeId, start, h.schedule, h.now)
+	booking, err := h.bookings.CreateBooking(ctx, body.MeetingTypeId, start, topic, h.schedule, h.now)
 	switch {
 	case errors.Is(err, domain.ErrMeetingTypeNotFound):
 		return api.CreateBooking404JSONResponse(api.ApiError{Code: api.MeetingTypeNotFound, Message: "Тип встречи не найден"}), nil
@@ -54,11 +58,17 @@ func (h *operationHandler) CreateBooking(ctx context.Context, request api.Create
 }
 
 func transportBooking(booking domain.Booking, location *time.Location) api.Booking {
+	// An empty domain topic means no topic; the API represents that as null.
+	var topic *string
+	if booking.Topic != "" {
+		topic = &booking.Topic
+	}
 	return api.Booking{
 		Id:          booking.ID,
 		Start:       formatOwnerTime(booking.Start, location),
 		End:         formatOwnerTime(booking.End, location),
 		MeetingType: transportMeetingType(booking.MeetingType),
+		Topic:       topic,
 	}
 }
 

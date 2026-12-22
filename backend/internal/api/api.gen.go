@@ -100,6 +100,9 @@ type Booking struct {
 	Id          string      `json:"id"`
 	MeetingType MeetingType `json:"meetingType"`
 	Start       string      `json:"start"`
+
+	// Topic Trimmed topic, up to 200 Unicode code points; null means no topic.
+	Topic *string `json:"topic"`
 }
 
 // BookingList defines model for BookingList.
@@ -111,6 +114,9 @@ type BookingList struct {
 type CreateBookingRequest struct {
 	MeetingTypeId string `json:"meetingTypeId"`
 	Start         string `json:"start"`
+
+	// Topic After trimming, up to 200 Unicode code points; omitted, null, empty, or whitespace-only means no topic.
+	Topic *string `json:"topic,omitempty"`
 }
 
 // CreateMeetingTypeRequest defines model for CreateMeetingTypeRequest.

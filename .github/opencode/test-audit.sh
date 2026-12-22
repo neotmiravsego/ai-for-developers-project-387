@@ -95,3 +95,5 @@ for CASE in clean scheduled training missed invented partial quota timeout inval
   esac
   echo "Audit: $CASE -> $status OK"
 done
+
+bash "$GITHUB_WORKSPACE/.github/opencode/test-audit-publish.sh" "$tmp"

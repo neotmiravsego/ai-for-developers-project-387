@@ -22,6 +22,7 @@ collect() {
     ':!frontend/src/api/generated/**' ':!backend/internal/api/api.gen.go' ':!contract/openapi.yaml' \
     ':!.github/workflows/todo-audit.yml' ':!.github/opencode/todo-audit.sh' \
     ':!.github/opencode/todo-report.jq' ':!.github/opencode/test-audit*.sh' \
+    ':!.github/opencode/publish-audit.mjs' \
     > "$audit/candidates.txt" || test "$?" = 1
   if [[ ! -s "$audit/candidates.txt" ]]; then
     echo 'Совпадений: 0' > "$audit/candidates.txt"
@@ -69,6 +70,7 @@ analyze() {
 Учитывай только комментарии о конкретном долге или дефекте. Исключи строки, примеры и ложные совпадения.
 Найди прежние задачи по пути, смыслу и ключевым словам, включая закрытые. Журнал аудита не является задачей.
 Для реальных находок исключи учебные задачи. Верни номер совпадения в issue либо null для новой задачи.
+Workflow опубликует итог в журнале и создаст отдельную задачу по каждой новой находке.
 Опиши проблему, последствия и действие простым текстом без разметки, ссылок и упоминаний пользователей.
 Верни один JSON без Markdown. Общая форма ответа
 {"status":"complete","summary":"итог проверки исходников","findings":[],"training":null}

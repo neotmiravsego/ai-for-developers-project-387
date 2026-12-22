@@ -42,17 +42,22 @@ case "$1" in
     # Build a tree on the exact PR parent, including files outside sparse checkout.
     export GIT_INDEX_FILE="$RUNNER_TEMP/pr-index"
     git read-tree "$head"
-    git add -u -- frontend/src/pages e2e/tests
+    git add -u -- frontend/src/pages e2e/tests backend/internal/{domain,httpapi,storage}
     git diff --cached --check "$head"
     git diff --cached --name-status --no-renames "$head" > "$RUNNER_TEMP/changes"
-    if grep -Evq '^M[[:space:]](frontend/src/pages/[A-Za-z0-9_-]+\.tsx|e2e/tests/[A-Za-z0-9_-]+\.spec\.ts)$' "$RUNNER_TEMP/changes"; then
+    if grep -Evq '^M[[:space:]](frontend/src/pages/[A-Za-z0-9_-]+\.tsx|e2e/tests/[A-Za-z0-9_-]+\.spec\.ts|backend/internal/(domain|httpapi|storage)/[A-Za-z0-9_-]+\.go)$' "$RUNNER_TEMP/changes"; then
       echo "Unexpected file or change type" >&2
       exit 1
     fi
     test -z "$(git diff --cached --summary "$head")"
     test -s "$RUNNER_TEMP/changes" || exit 0
     message="test(e2e): дополнить проверку по комментарию (#$NUMBER)"
-    if grep -q 'frontend/src/pages/' "$RUNNER_TEMP/changes"; then
+    if grep -q 'backend/internal/' "$RUNNER_TEMP/changes"; then
+      message="test(booking): дополнить проверки по комментарию (#$NUMBER)"
+      if grep -Evq '(_test\.go|\.spec\.ts)$' "$RUNNER_TEMP/changes"; then
+        message="fix(booking): учесть замечание к бронированию (#$NUMBER)"
+      fi
+    elif grep -q 'frontend/src/pages/' "$RUNNER_TEMP/changes"; then
       message="fix(ui): учесть замечание к интерфейсу (#$NUMBER)"
     fi
     commit=$(git -c user.name=opencode-agent -c user.email=opencode-agent@users.noreply.github.com \

@@ -85,6 +85,7 @@ func TestCreateBookingRequestValidation(t *testing.T) {
 		{"after work end", `{"meetingTypeId":"intro","start":"2026-12-14T17:45:00Z"}`, 422, "validation_failed", []string{"start"}},
 		{"wrong topic JSON type", `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00Z","topic":false}`, 400, "invalid_json", nil},
 		{"topic over limit", `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00Z","topic":"` + strings.Repeat("x", 201) + `"}`, 422, "validation_failed", []string{"topic"}},
+		{"missing start offset and topic over limit", `{"meetingTypeId":"intro","start":"2026-12-14T10:00:00","topic":"` + strings.Repeat("x", 201) + `"}`, 422, "validation_failed", []string{"start", "topic"}},
 		{"topic validated before unknown type", `{"meetingTypeId":"missing","start":"2026-12-14T10:00:00Z","topic":"` + strings.Repeat("x", 201) + `"}`, 422, "validation_failed", []string{"topic"}},
 		{"unknown type with valid topic", `{"meetingTypeId":"missing","start":"2026-12-14T10:00:00Z","topic":"Тема"}`, 404, "meeting_type_not_found", nil},
 		{"unknown before structural check", `{"meetingTypeId":"missing","start":"2026-12-14T08:13:00Z"}`, 404, "meeting_type_not_found", nil},

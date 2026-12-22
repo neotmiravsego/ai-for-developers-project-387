@@ -62,6 +62,9 @@ model CreateBookingRequest {
   @pattern("^[a-z0-9]+(?:-[a-z0-9]+)*$")
   meetingTypeId: string;
   start: offsetDateTime;
+
+  @doc("After trimming, up to 200 Unicode code points; omitted, null, empty, or whitespace-only means no topic.")
+  topic?: string | null;
 }
 
 model Booking {
@@ -69,6 +72,10 @@ model Booking {
   start: offsetDateTime;
   end: offsetDateTime;
   meetingType: MeetingType;
+
+  @doc("Trimmed topic, up to 200 Unicode code points; null means no topic.")
+  @maxLength(200)
+  topic: string | null;
 }
 
 model BookingList {

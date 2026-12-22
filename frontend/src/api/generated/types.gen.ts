@@ -28,6 +28,10 @@ export type Booking = {
     start: string;
     end: string;
     meetingType: MeetingType;
+    /**
+     * Trimmed topic, up to 200 Unicode code points; null means no topic.
+     */
+    topic: string | null;
 };
 
 export type BookingList = {
@@ -37,6 +41,10 @@ export type BookingList = {
 export type CreateBookingRequest = {
     meetingTypeId: string;
     start: string;
+    /**
+     * After trimming, up to 200 Unicode code points; omitted, null, empty, or whitespace-only means no topic.
+     */
+    topic?: string | null;
 };
 
 export type CreateMeetingTypeRequest = {

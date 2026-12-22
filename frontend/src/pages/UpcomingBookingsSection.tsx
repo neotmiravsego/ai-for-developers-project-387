@@ -64,6 +64,10 @@ export function UpcomingBookingsSection() {
                   {formatCalendarDate(item.start.slice(0, 10))} —{' '}
                   {formatSlot(item)}
                 </p>
+                {/* The topic renders as plain text, never as markup. */}
+                {item.topic && (
+                  <p className="booking-topic">Тема разговора: {item.topic}</p>
+                )}
               </li>
             ))}
           </ul>

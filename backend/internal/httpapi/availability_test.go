@@ -24,7 +24,7 @@ func (failingBookingRepository) ListPastBookings(context.Context, time.Time, int
 	return nil, nil, errors.New("secret database error")
 }
 
-func (failingBookingRepository) CreateBooking(context.Context, string, time.Time, domain.Schedule, func() time.Time) (domain.Booking, error) {
+func (failingBookingRepository) CreateBooking(context.Context, string, time.Time, string, domain.Schedule, func() time.Time) (domain.Booking, error) {
 	return domain.Booking{}, errors.New("secret SQL failure: SQLITE_BUSY")
 }
 

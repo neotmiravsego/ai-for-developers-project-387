@@ -13,7 +13,7 @@ func TestListPastBookingsPagesAcrossEqualStarts(t *testing.T) {
 	db, types, bookings := openBookingStore(t)
 	insertMeetingType(t, types, "intro")
 	// Equal starts are legal in SQLite and exercise the cursor tie-breaker.
-	if _, err := db.Exec(`INSERT INTO bookings VALUES
+	if _, err := db.Exec(`INSERT INTO bookings (id, meeting_type_id, start_at, end_at) VALUES
 		('a', 'intro', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),
 		('c', 'intro', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),
 		('b', 'intro', '2026-12-14T10:00:00Z', '2026-12-14T10:30:00Z'),

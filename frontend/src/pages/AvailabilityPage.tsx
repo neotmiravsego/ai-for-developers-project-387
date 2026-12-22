@@ -37,7 +37,14 @@ function AvailabilityPage() {
 
 type BookingState =
   | { status: 'selecting' }
-  | { status: 'confirming'; slot: Slot; submitting: boolean; message?: string }
+  | {
+      status: 'confirming'
+      slot: Slot
+      topic: string
+      submitting: boolean
+      message?: string
+      topicError?: string
+    }
   | { status: 'booked'; booking: Booking }
 
 function Availability({ typeId }: { typeId: string | undefined }) {
@@ -150,12 +157,13 @@ function Availability({ typeId }: { typeId: string | undefined }) {
     ) {
       return
     }
-    const { slot } = bookingState
-    setBookingState({ status: 'confirming', slot, submitting: true })
+    const { slot, topic } = bookingState
+    setBookingState({ status: 'confirming', slot, topic, submitting: true })
     try {
       const booking = await createBooking({
         meetingTypeId: typeId,
         start: slot.start,
+        topic,
       })
       setBookingState({ status: 'booked', booking })
     } catch (error: unknown) {
@@ -180,15 +188,40 @@ function Availability({ typeId }: { typeId: string | undefined }) {
           setAttempt((value) => value + 1)
           return
         }
+        const topicFieldError = apiError?.fields?.topic
+        if (
+          error.status === 422 &&
+          apiError?.code === 'validation_failed' &&
+          typeof topicFieldError === 'string'
+        ) {
+          // A topic error stays on the confirmation step, unlike fields.start.
+          setBookingState({
+            status: 'confirming',
+            slot,
+            topic,
+            submitting: false,
+            topicError: topicFieldError,
+          })
+          return
+        }
       }
       setBookingState({
         status: 'confirming',
         slot,
+        topic,
         submitting: false,
         message:
           'Не удалось подтвердить запись. Если ответ потерялся, время уже может быть занято.',
       })
     }
+  }
+
+  function updateTopic(value: string) {
+    setBookingState((current) =>
+      current.status === 'confirming'
+        ? { ...current, topic: value, topicError: undefined }
+        : current,
+    )
   }
 
   if (bookingState.status === 'booked') {
@@ -214,7 +247,7 @@ function Availability({ typeId }: { typeId: string | undefined }) {
   }
 
   if (bookingState.status === 'confirming' && state.meetingType) {
-    const { slot, submitting, message } = bookingState
+    const { slot, topic, submitting, message, topicError } = bookingState
     return (
       <section className="card">
         <h1>Подтверждение бронирования</h1>
@@ -223,6 +256,32 @@ function Availability({ typeId }: { typeId: string | undefined }) {
           {formatCalendarDate(slot.start.slice(0, 10))} — {formatSlot(slot)}
         </p>
         {message && <p role="alert">{message}</p>}
+        <div className="field">
+          <label htmlFor="booking-topic">Тема разговора</label>
+          <input
+            id="booking-topic"
+            name="topic"
+            type="text"
+            value={topic}
+            autoComplete="off"
+            disabled={submitting}
+            aria-invalid={topicError ? true : undefined}
+            aria-describedby={
+              topicError
+                ? 'booking-topic-hint booking-topic-error'
+                : 'booking-topic-hint'
+            }
+            onChange={(event) => updateTopic(event.target.value)}
+          />
+          <p className="field-hint" id="booking-topic-hint">
+            Необязательно, до 200 символов.
+          </p>
+          {topicError && (
+            <p className="field-error" id="booking-topic-error">
+              {topicError}
+            </p>
+          )}
+        </div>
         <p>
           <button
             className="button"
@@ -339,6 +398,7 @@ function Availability({ typeId }: { typeId: string | undefined }) {
                         setBookingState({
                           status: 'confirming',
                           slot,
+                          topic: '',
                           submitting: false,
                         })
                       }}

@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS bookings (
 	meeting_type_id TEXT NOT NULL REFERENCES meeting_types(id),
 	start_at TEXT NOT NULL,
 	end_at TEXT NOT NULL,
+	topic TEXT NOT NULL DEFAULT '',
 	CHECK (end_at > start_at)
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_start_end ON bookings(start_at, end_at);
@@ -83,7 +84,28 @@ func OpenSQLite(path string) (*sql.DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("apply SQLite schema: %w", err)
 	}
+	if err := ensureBookingTopicColumn(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate SQLite bookings: %w", err)
+	}
 	return db, nil
+}
+
+// ensureBookingTopicColumn adds the topic column to databases created before
+// the topic existed. CREATE TABLE IF NOT EXISTS cannot extend an existing
+// table, so the migration runs as a separate step guarded against re-application.
+func ensureBookingTopicColumn(db *sql.DB) error {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('bookings') WHERE name = 'topic'`).Scan(&count); err != nil {
+		return fmt.Errorf("inspect bookings columns: %w", err)
+	}
+	if count != 0 {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE bookings ADD COLUMN topic TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("add booking topic column: %w", err)
+	}
+	return nil
 }
 
 // MeetingTypeStore reads meeting types from SQLite.

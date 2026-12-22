@@ -13,7 +13,7 @@ import (
 )
 
 // CreateBooking atomically checks and reserves an interval across all meeting types.
-func (s *BookingStore) CreateBooking(ctx context.Context, meetingTypeID string, start time.Time, schedule domain.Schedule, now func() time.Time) (domain.Booking, error) {
+func (s *BookingStore) CreateBooking(ctx context.Context, meetingTypeID string, start time.Time, topic string, schedule domain.Schedule, now func() time.Time) (domain.Booking, error) {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		return domain.Booking{}, fmt.Errorf("reserve booking connection: %w", err)
@@ -64,7 +64,7 @@ func (s *BookingStore) CreateBooking(ctx context.Context, meetingTypeID string, 
 		return domain.Booking{}, fmt.Errorf("generate booking id: %w", err)
 	}
 	id := hex.EncodeToString(idBytes[:])
-	if _, err := conn.ExecContext(ctx, `INSERT INTO bookings (id, meeting_type_id, start_at, end_at) VALUES (?, ?, ?, ?)`, id, meetingTypeID, startValue, endValue); err != nil {
+	if _, err := conn.ExecContext(ctx, `INSERT INTO bookings (id, meeting_type_id, start_at, end_at, topic) VALUES (?, ?, ?, ?, ?)`, id, meetingTypeID, startValue, endValue, topic); err != nil {
 		return domain.Booking{}, fmt.Errorf("insert booking: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -75,7 +75,7 @@ func (s *BookingStore) CreateBooking(ctx context.Context, meetingTypeID string, 
 		return domain.Booking{}, fmt.Errorf("commit booking: %w", err)
 	}
 	committed = true
-	return domain.Booking{ID: id, Start: start, End: end, MeetingType: meetingType}, nil
+	return domain.Booking{ID: id, Start: start, End: end, MeetingType: meetingType, Topic: topic}, nil
 }
 
 func discardBookingConnection(conn *sql.Conn) {

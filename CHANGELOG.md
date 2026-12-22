@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/neotmiravsego/ai-for-developers-project-387/compare/v0.2.0...v0.3.0) (2026-12-22)
+
+
+### Features
+
+* **booking:** Владелец видит тему разговора у соответствующей предстоящей встречи ([#9](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/9)) ([a61346e](https://github.com/neotmiravsego/ai-for-developers-project-387/commit/a61346e43af55d467855b2e24749a7c52a76d6e8))
+* **booking:** Гость указывает необязательную тему разговора при подтверждении брони ([#8](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/8)) ([28e446a](https://github.com/neotmiravsego/ai-for-developers-project-387/commit/28e446a1eb25ed3429397455b90312e11683a4ea))
+* **booking:** добавить тему разговора при бронировании ([#6](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/6)) ([79fd264](https://github.com/neotmiravsego/ai-for-developers-project-387/commit/79fd2642f53a37d07b954e9c6e73bc0871b49ff1))
+
 ## [0.2.0](https://github.com/neotmiravsego/ai-for-developers-project-386/compare/v0.1.0...v0.2.0) (2026-12-16)
 
 

@@ -35,6 +35,34 @@ docker run --rm -p 127.0.0.1:8080:8080 calendar-calls:local
 - `hexlet-check` запускается при отправке веток и тегов. `release-please` готовит релиз при push в `main`.
 - [OpenCode](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/opencode.yml) отвечает на новый комментарий в issue, PR или к строке diff (`issue_comment`, `pull_request_review_comment`). Начните комментарий с `/oc explain this issue` или `/opencode объясни эту задачу`. Нужны права записи. Боты и PR из форков исключены.
 
+### Еженедельный аудит TODO/FIXME
+
+[OpenCode TODO Audit](.github/workflows/todo-audit.yml) проверяет `main` по понедельникам в 06:17 UTC (09:17 по Москве). Одновременно выполняется один аудит, лимит — 15 минут. Для ручной проверки откройте [Actions → OpenCode TODO Audit](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/workflows/todo-audit.yml), нажмите **Run workflow** и выберите `main`. По умолчанию проверяется только проект. Флажок `training` добавляет отдельный вымышленный пример для проверки создания задачи.
+
+Workflow собирает строки с TODO/FIXME и контекстом, проверяет квоту OpenCode Go и передаёт данные модели Hy4 Flash. Агент отсеивает ложные совпадения и ищет похожие открытые и закрытые задачи. [Скрипт публикации](.github/opencode/publish-audit.mjs) сверяет цитаты с исходными строками, повторно читает Issues и публикует результат через `gh`. Модель не получает токен GitHub. Если данные неполны, публикация останавливается, а в сводке запуска указан этап сбоя.
+
+**Где смотреть результат.** В [журнале #20](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/20) остаются выводы и ссылки на прогоны. По каждой новой находке бот создаёт отдельную задачу. Владелец решает, брать ли её в работу.
+
+Файлы формируются во временном каталоге раннера. Загруженный архив `todo-audit-<run_id>-<attempt>` доступен 30 дней в разделе **Artifacts** на странице запуска.
+
+- После успешного анализа архив содержит исходные совпадения (`candidates.txt`), отчёт (`todo-audit.md`), ответ агента (`agent.json`), SHA и метаданные.
+- При неполном анализе `agent.json` отсутствует. Этап сбоя указан в сводке и в `todo-audit.md`. Учебный файл `training.md` создаётся при сборе данных и сохраняется даже при последующем сбое анализа.
+- Если запуск отменён до загрузки архива, шаг загрузки пропускается.
+
+#### Проверка из main
+
+23 декабря 2026 года три ручных запуска на [одной ревизии](https://github.com/neotmiravsego/ai-for-developers-project-387/commit/6464b64e95d3ba0a17c965228784b118a50f0149) завершились успешно.
+
+| Запуск | Результат |
+| --- | --- |
+| [Обычный аудит](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/runs/51281592544) | Подтверждённых TODO/FIXME нет. Бот [записал вывод в журнал](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/20#issuecomment-7984710118). |
+| [Первый учебный запуск](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/runs/51281799779) | Бот создал [учебную задачу #21](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/21) и [добавил ссылку в журнал](https://github.com/neotmiravsego/ai-for-developers-project-387/issues/20#issuecomment-7984742097). Пример с пустым именем вымышленный. |
+| [Повтор с тем же учебным отчётом](https://github.com/neotmiravsego/ai-for-developers-project-387/actions/runs/51281990584) | Агент указал `issue: 21`. В журнале осталось два комментария, в учебной задаче — ни одного. Новых задач нет. |
+
+#### Мой вывод
+
+Для меня главное — проверять повторные запуски. Даже если агент забыл номер задачи, дубль не должен появиться. На GitHub агент нашёл #21, но в [локальном тесте](.github/opencode/test-audit-publish.sh) удалось воспроизвести другой случай. При повторе без номера ранее найденной закрытой задачи скрипт создавал ещё одну. Поэтому теперь журнал хранит связь между задачей и находкой. Для обычных находок идентификатор зависит от пути к файлу и текста комментария. Перенос строки и изменение пробелов не создают новую задачу. Проверить это без обращения к модели можно командой `bash .github/opencode/test-audit.sh`.
+
 ### Автоматический разбор новых обращений
 
 [OpenCode Issue Triage](.github/workflows/triage.yml) запускается при создании issue (`issues: opened`) без команды `/oc`. Автор должен быть пользователем с ролью `OWNER`, `MEMBER` или `COLLABORATOR` и правом записи. Боты и обращения с метками `ready-for-agent`, `ready-for-human` или `wontfix` из [настроек трекера](docs/agents/triage-labels.md) пропускаются. Состояние и метки проверяются повторно перед публикацией.

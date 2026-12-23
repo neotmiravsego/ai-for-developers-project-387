@@ -31,4 +31,4 @@ then error("Missing zero-result confirmation") end |
 (if .training != null then
   "## Учебный пример\n\nВымышленные данные. Дефект приложения не подтверждён.\n",
   (.training | render)
-end)
+else empty end)

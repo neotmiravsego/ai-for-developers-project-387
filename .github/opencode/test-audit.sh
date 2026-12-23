@@ -93,14 +93,31 @@ for CASE in clean scheduled training repeat wrong_link missed invented partial q
   case "$CASE" in
     clean|scheduled|training|repeat|real|mixed)
       test "$status" = complete
-      test -s "$reports/agent.json" ;;
+      test -s "$reports/agent.json"
+      jq -e '.status == "complete"' "$reports/agent.json" >/dev/null ;;
     *)
       test "$status" = incomplete
       test ! -f "$reports/agent.json"
       grep -q 'Проверка не завершена' "$GITHUB_STEP_SUMMARY" ;;
   esac
   case "$CASE" in
-    clean|scheduled) test ! -f "$reports/training.md"; grep -Fxq 'Совпадений: 0' "$reports/candidates.txt" ;;
+    clean|scheduled)
+      test ! -f "$reports/training.md"
+      grep -Fxq 'Совпадений: 0' "$reports/candidates.txt"
+      # Compare the entire summary, including its end, regardless of JSON formatting.
+      date_utc=$(jq -er .date "$reports/metadata.json")
+      cat > "$RUNNER_TEMP/expected.md" <<EOF
+# Аудит TODO/FIXME · Календарь звонков
+
+$date_utc · SHA $GITHUB_SHA · [Запуск Actions](https://example.org/example/calendar/actions/runs/42/attempts/2)
+
+Реальных находок — 0.
+
+Подтверждённых TODO/FIXME не обнаружено.
+
+EOF
+      diff -u "$RUNNER_TEMP/expected.md" "$GITHUB_STEP_SUMMARY" ;;
+    missed|invented|wrong_link|wrong_demo) cmp "$RUNNER_TEMP/audit/training.md" "$reports/training.md" ;;
     training) test -s "$reports/training.md"; grep -q 'Учебный пример' "$GITHUB_STEP_SUMMARY"
               grep -q 'Реальных находок — 0' "$GITHUB_STEP_SUMMARY" ;;
     repeat) grep -Fq '[#4](https://example.org/4) (closed)' "$GITHUB_STEP_SUMMARY" ;;

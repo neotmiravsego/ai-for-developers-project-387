@@ -93,7 +93,11 @@ for CASE in clean scheduled training repeat wrong_link missed invented partial q
   case "$CASE" in
     clean|scheduled|training|repeat|real|mixed)
       test "$status" = complete
-      test -s "$reports/agent.json" ;;
+      test -s "$reports/agent.json"
+      if grep -Fxq '{' "$GITHUB_STEP_SUMMARY"; then
+        echo 'Markdown contains the raw JSON response' >&2
+        exit 1
+      fi ;;
     *)
       test "$status" = incomplete
       test ! -f "$reports/agent.json"
